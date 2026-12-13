@@ -142,7 +142,8 @@
       font-size: 12px;
     }
 
-    #startOverButton {
+    #startOverButton,
+    #resumeLastButton {
       width: 94%;
       max-width: 190px;
       font-size: 12px;
@@ -543,6 +544,8 @@
       ↺ START OVER
     </button>
 
+    <button id="resumeLastButton" class="master-button">▶ RESUME LAST PLAYED</button>
+
   </div>
 
 
@@ -551,6 +554,64 @@
        ========================= -->
 
   <section class="songs">
+
+    <article class="song-card" id="card9">
+
+      <img
+        src="A Heart So Good Tribute Cover.png"
+        class="cover"
+        alt="A Heart So Good">
+
+      <div class="song-title">
+        A Heart So Good
+      </div>
+
+      <div class="song-credit">
+        with Cynthia Marie<br>For Donna Jean<br>In Memory of Sergeant John Henry Dittus III #130
+      </div>
+
+      <audio
+        id="audio9"
+        preload="metadata"
+        src="A Heart So Good.mp3">
+      </audio>
+
+      <button
+        id="play9"
+        class="play-button">
+        ▶ PLAY
+      </button>
+
+      <button
+        id="repeat9"
+        class="repeat-button">
+        ↻ REPEAT SONG ×3
+      </button>
+
+      <canvas
+        id="visualizer9"
+        class="visualizer">
+      </canvas>
+
+      <div class="progress-wrap">
+
+        <input
+          id="progress9"
+          class="progress"
+          type="range"
+          min="0"
+          max="100"
+          value="0">
+
+        <div
+          id="time9"
+          class="time">
+          0:00 / --:--
+        </div>
+
+      </div>
+
+    </article>
 
 
     <!-- SONG 1 -->
@@ -1125,7 +1186,8 @@
      BASIC PLAYER SETUP
      ========================================== */
 
-  const SONG_COUNT = 8;
+  const songIds = Array.from(document.querySelectorAll(".song-card"), card => card.id.slice(4));
+  const SONG_COUNT = songIds.length;
 
   const audios = [];
   const playButtons = [];
@@ -1135,7 +1197,7 @@
   const cards = [];
   const canvases = [];
 
-  for (let i = 1; i <= SONG_COUNT; i++) {
+  for (const i of songIds) {
 
     audios.push(
       document.getElementById("audio" + i)
@@ -1328,6 +1390,7 @@
 
 
   function stopAndResetAll() {
+    lastIndex = -1;
 
     audios.forEach(
       function(audio) {
@@ -1784,6 +1847,41 @@
      PLAY INDIVIDUAL SONG
      ========================================== */
 
+
+  // Remember the track by filename, not playlist position.
+  const resumeLastButton = document.getElementById("resumeLastButton");
+  const resumeKey = "ellsworth-playback-v1";
+  let lastIndex = -1;
+  let bookmark = null;
+  try { bookmark = JSON.parse(localStorage.getItem(resumeKey)); } catch (error) {}
+
+  function savePosition(index, position = audios[index].currentTime) {
+    bookmark = { file: audios[index].getAttribute("src"), position: Number.isFinite(position) ? position : 0 };
+    try { localStorage.setItem(resumeKey, JSON.stringify(bookmark)); } catch (error) {}
+  }
+
+  function resumeLastPlayed() {
+    const saved = bookmark;
+    const index = saved ? audios.findIndex(audio => audio.getAttribute("src") === saved.file) : -1;
+    if (index < 0) { startOver(); return; }
+    lastIndex = -1;
+    cancelSingleRepeat();
+    cancelPlaylist();
+    stopAndResetAll();
+    playlistActive = true;
+    playlistPaused = false;
+    playAllButton.textContent = "❚❚ PAUSE PLAY ALL";
+    const audio = audios[index];
+    const position = Math.max(0, Number(saved.position) || 0);
+    try { audio.currentTime = Number.isFinite(audio.duration) ? Math.min(position, Math.max(0, audio.duration - 0.1)) : position; } catch (error) {}
+    startPlaylistAt(index);
+  }
+
+  resumeLastButton.addEventListener("click", resumeLastPlayed);
+  window.addEventListener("pagehide", () => {
+    if (lastIndex >= 0 && !audios[lastIndex].ended) savePosition(lastIndex);
+  });
+
   function toggleSong(index) {
 
     const audio =
@@ -1798,6 +1896,10 @@
     if (!audio.paused) {
 
       audio.pause();
+      if (playlistActive && playlistIndex === index) {
+        playlistPaused = true;
+        playAllButton.textContent = "▶ RESUME PLAY ALL";
+      }
 
       updatePlayButtons();
       updateActiveCard();
@@ -1883,6 +1985,8 @@
 
     playlistIndex =
       index;
+    lastIndex = index;
+    savePosition(index);
 
 
     pauseAllExcept(index);
@@ -2062,6 +2166,8 @@
       audio.addEventListener(
         "play",
         function() {
+          lastIndex = index;
+          savePosition(index);
 
           connectVisualizer(
             index
@@ -2080,6 +2186,7 @@
         "pause",
         function() {
 
+          if (lastIndex === index && !audio.ended) savePosition(index);
           updatePlayButtons();
 
           updateActiveCard();
@@ -2128,6 +2235,7 @@
       audio.addEventListener(
         "timeupdate",
         function() {
+          if (lastIndex === index && !audio.ended && !audio.paused) savePosition(index);
 
           if (
             Number.isFinite(
@@ -2192,6 +2300,11 @@
       audio.addEventListener(
         "ended",
         function() {
+          if (lastIndex === index) {
+            if (index + 1 < SONG_COUNT) savePosition(index + 1, 0);
+            else savePosition(0, 0);
+            lastIndex = -1;
+          }
 
 
           /*
@@ -2262,6 +2375,7 @@
           ) {
 
             playlistIndex++;
+            audios[playlistIndex].currentTime = 0;
 
             playlistPaused = false;
 
